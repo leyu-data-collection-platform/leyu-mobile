@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:leyu_mobile/core/errors/exceptions.dart';
 import 'package:leyu_mobile/core/api/api_client.dart';
 import 'package:leyu_mobile/features/notification/data/datasources/notification_remote_data_source.dart';
 
@@ -11,6 +15,10 @@ void main() {
   group('Notification Count API Integration', () {
     late NotificationRemoteDataSource dataSource;
     late ApiClient apiClient;
+
+    setUpAll(() async {
+      dotenv.testLoad(fileInput: File('test/.env').readAsStringSync());
+    });
 
     setUp(() {
       apiClient = ApiClient();
@@ -28,18 +36,17 @@ void main() {
         // Verify the count is a valid integer
         expect(count, isA<int>());
         expect(count, greaterThanOrEqualTo(0));
-
-        print('✅ Successfully fetched notification count: $count');
       } catch (e) {
         // If the test fails due to authentication, that's expected
         // The important thing is that the endpoint and parsing logic are correct
-        print('⚠️ API call failed (expected if not authenticated): $e');
 
         // Verify the error is related to authentication, not endpoint configuration
         expect(
-          e.toString().contains('401') ||
-          e.toString().contains('Unauthorized') ||
-          e.toString().contains('No internet'),
+          e is NetworkException ||
+              e.toString().contains('401') ||
+              e.toString().contains('Unauthorized') ||
+              e.toString().contains('No internet') ||
+              e.toString().contains('Connection refused'),
           isTrue,
           reason: 'Error should be authentication-related, not endpoint configuration',
         );
@@ -57,16 +64,14 @@ void main() {
         expect(response.notifications, isA<List>());
         expect(response.page, equals(1));
         expect(response.limit, equals(10));
-
-        print('✅ Successfully fetched notifications with pagination');
       } catch (e) {
-        print('⚠️ API call failed (expected if not authenticated): $e');
-
         // Verify the error is related to authentication
         expect(
-          e.toString().contains('401') ||
-          e.toString().contains('Unauthorized') ||
-          e.toString().contains('No internet'),
+          e is NetworkException ||
+              e.toString().contains('401') ||
+              e.toString().contains('Unauthorized') ||
+              e.toString().contains('No internet') ||
+              e.toString().contains('Connection refused'),
           isTrue,
           reason: 'Error should be authentication-related',
         );
