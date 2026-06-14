@@ -87,6 +87,10 @@ const Map<String, String> amET = {
   'auth.login.forgot_password': 'የይለፍ ቃል ረስተዋል?',
   'auth.login.no_account': 'አካውንት የለዎትም? ',
   'auth.login.sign_up': 'ይመዝገቡ',
+  'auth.login.use_phone': 'ስልክ',
+  'auth.login.use_email': 'ኢሜይል',
+  'auth.login.email': 'ኢሜይል አድራሻ',
+  'auth.login.email_placeholder': 'ኢሜይልዎን ያስገቡ',
 
   // Register Screen
   'auth.register.title': 'ይመዝገቡ',
@@ -510,6 +514,9 @@ const Map<String, String> amET = {
   'validation.phone_required': 'ስልክ ቁጥር ያስፈልጋል',
   'validation.phone_9_digits': 'ስልክ ቁጥር 9 አሃዞች መሆን አለበት',
   'validation.phone_format_incorrect': 'የስልክ ቁጥር ቅርጸት ልክ አይደለም',
+  'validation.phone_digit_count': 'ስልክ ቁጥር @count አሃዝ መሆን አለበት',
+  'select_country': 'ሀገር ይምረጡ',
+  'search_country': 'ሀገር ወይም ኮድ ይፈልጉ...',
   'validation.invalid_email_format': 'ልክ ያልሆነ የኢሜይል ቅርጸት',
   'validation.is_not_number': 'ትክክለኛ ቁጥር አይደለም',
   'validation.date_required': '@field ያስፈልጋል',

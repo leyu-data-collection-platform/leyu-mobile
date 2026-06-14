@@ -87,6 +87,11 @@ const Map<String, String> enUS = {
   'auth.login.forgot_password': 'Forgot Password?',
   'auth.login.no_account': "Don't have an account? ",
   'auth.login.sign_up': 'Sign up',
+  // Login — new keys for email/phone toggle (Fix: international access)
+  'auth.login.use_phone': 'Phone',
+  'auth.login.use_email': 'Email',
+  'auth.login.email': 'Email Address',
+  'auth.login.email_placeholder': 'Enter your email address',
 
   // Register Screen
   'auth.register.title': 'Register',
@@ -529,6 +534,11 @@ const Map<String, String> enUS = {
   'validation.phone_required': 'Phone number is required',
   'validation.phone_9_digits': 'Phone number should have 9 digits',
   'validation.phone_format_incorrect': 'Phone number format is incorrect',
+  // Phone validation — new key for dynamic digit count (Fix: international phone)
+  'validation.phone_digit_count': 'Phone number must be @count digits',
+  // Country picker strings (Fix: international phone)
+  'select_country': 'Select Country',
+  'search_country': 'Search country or code...',
   'validation.invalid_email_format': 'Invalid email format',
   'validation.is_not_number': 'is not a valid number',
   'validation.date_required': '@field is required',
