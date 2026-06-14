@@ -7,6 +7,44 @@ import 'package:leyu_mobile/core/widgets/image.dart';
 
 import '../utils/screen_size.dart';
 
+// ---------------------------------------------------------------------------
+// CountryCode model — used by PhoneInputBoxWidget
+// ---------------------------------------------------------------------------
+class CountryCode {
+  final String name;
+  final String flag;      // emoji flag
+  final String dialCode;
+  final int minDigits;
+  final int maxDigits;
+
+  const CountryCode({
+    required this.name,
+    required this.flag,
+    required this.dialCode,
+    required this.minDigits,
+    required this.maxDigits,
+  });
+}
+
+/// Supported country codes. Add more as the platform expands internationally.
+const List<CountryCode> kCountryCodes = [
+  CountryCode(name: 'Ethiopia',       flag: '🇪🇹', dialCode: '+251', minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'India',          flag: '🇮🇳', dialCode: '+91',  minDigits: 10, maxDigits: 10),
+  CountryCode(name: 'United States',  flag: '🇺🇸', dialCode: '+1',   minDigits: 10, maxDigits: 10),
+  CountryCode(name: 'United Kingdom', flag: '🇬🇧', dialCode: '+44',  minDigits: 10, maxDigits: 10),
+  CountryCode(name: 'Kenya',          flag: '🇰🇪', dialCode: '+254', minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'Nigeria',        flag: '🇳🇬', dialCode: '+234', minDigits: 10, maxDigits: 10),
+  CountryCode(name: 'Ghana',          flag: '🇬🇭', dialCode: '+233', minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'Uganda',         flag: '🇺🇬', dialCode: '+256', minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'Tanzania',       flag: '🇹🇿', dialCode: '+255', minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'South Africa',   flag: '🇿🇦', dialCode: '+27',  minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'Germany',        flag: '🇩🇪', dialCode: '+49',  minDigits: 10, maxDigits: 11),
+  CountryCode(name: 'France',         flag: '🇫🇷', dialCode: '+33',  minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'Canada',         flag: '🇨🇦', dialCode: '+1',   minDigits: 10, maxDigits: 10),
+  CountryCode(name: 'Australia',      flag: '🇦🇺', dialCode: '+61',  minDigits: 9,  maxDigits: 9),
+  CountryCode(name: 'UAE',            flag: '🇦🇪', dialCode: '+971', minDigits: 9,  maxDigits: 9),
+];
+
 enum InputType{
   text,password,email,confirmPass,money,number,other
 }
@@ -53,22 +91,19 @@ String? validateConfirmPass(String? value ,String label, TextEditingController p
   return null;
 }
 
-String? validatePhone(String? value) {
-  if (value == null || value.isEmpty|| value.isBlank!) {
+String? validatePhone(String? value, {CountryCode? country}) {
+  if (value == null || value.isEmpty || value.isBlank!) {
     return 'validation.phone_required'.tr;
   }
-
-  final phoneRegex = RegExp(r'^[0-9]{9}$'); // Phone number format: +251 followed by 9 additional digits
-
-  if (!phoneRegex.hasMatch(value)) {
-    if (value.length != 9) {
-      return 'validation.phone_9_digits'.tr;
-    }
-    else {
-      return 'validation.phone_format_incorrect'.tr;
-    }
+  final selected = country ?? kCountryCodes.first; // default: Ethiopia
+  final digitsOnly = RegExp(r'^[0-9]+$');
+  if (!digitsOnly.hasMatch(value)) {
+    return 'validation.phone_format_incorrect'.tr;
   }
-
+  if (value.length < selected.minDigits || value.length > selected.maxDigits) {
+    return 'validation.phone_digit_count'
+        .trParams({'count': selected.maxDigits.toString()});
+  }
   return null;
 }
 
@@ -347,18 +382,25 @@ class SearchInputBoxWidget extends StatelessWidget {
   }
 }
 
-class PhoneInputBoxWidget extends StatelessWidget {
-  TextEditingController controller;
-  FocusNode? focus;
-  FocusNode? focusNext;
-  String? placeHolder;
-  double height;
-  double radius;
-  String label = "Phone Number";
-  bool showLabel = true;
-  bool enabled;
+// ---------------------------------------------------------------------------
+// PhoneInputBoxWidget — now supports multiple country codes
+// Previously hardcoded to Ethiopia (+251) only, blocking international users.
+// ---------------------------------------------------------------------------
+class PhoneInputBoxWidget extends StatefulWidget {
+  final TextEditingController controller;
+  final FocusNode? focus;
+  final FocusNode? focusNext;
+  final String? placeHolder;
+  final double height;
+  final double radius;
+  final String label;
+  final bool showLabel;
+  final bool enabled;
+  /// Callback when user changes country — exposes the full dial code
+  /// so the caller can prepend it before sending to the API.
+  final ValueChanged<CountryCode>? onCountryChanged;
 
-  PhoneInputBoxWidget({
+  const PhoneInputBoxWidget({
     super.key,
     required this.controller,
     this.focus,
@@ -369,67 +411,107 @@ class PhoneInputBoxWidget extends StatelessWidget {
     this.label = "Phone Number",
     this.showLabel = true,
     this.enabled = true,
+    this.onCountryChanged,
   });
+
+  @override
+  State<PhoneInputBoxWidget> createState() => _PhoneInputBoxWidgetState();
+}
+
+class _PhoneInputBoxWidgetState extends State<PhoneInputBoxWidget> {
+  CountryCode _selected = kCountryCodes.first; // default: Ethiopia
+
+  void _showCountryPicker() async {
+    final result = await showModalBottomSheet<CountryCode>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _CountryPickerSheet(selected: _selected),
+    );
+    if (result != null && result.dialCode != _selected.dialCode) {
+      setState(() => _selected = result);
+      widget.onCountryChanged?.call(result);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        showLabel?Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
+        if (widget.showLabel) ...[
+          Padding(
             padding: const EdgeInsets.only(left: 10.0),
             child: Row(
               children: [
-                Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                const Text(" *", style: TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.red),)
+                Text(widget.label,
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.bold)),
+                const Text(" *",
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.normal,
+                        color: AppColors.red)),
               ],
             ),
-          ),):Container(),
-        showLabel?const SizedBox(height: 3):Container(),
+          ),
+          const SizedBox(height: 3),
+        ],
         Row(
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: height,
-              padding: const EdgeInsets.symmetric(vertical: 8,horizontal: 10),
-              margin: const EdgeInsets.only(right: 7.5),
-              decoration: BoxDecoration(
-                color: AppColors.inputBgColor,
-                borderRadius: BorderRadius.circular(radius),
-              ),
-              child: Center(
-                child: Row(
-                  children: [
-                    assetSvgImageWidget("eth-flag.svg",width: 16,height: 16,fit: BoxFit.scaleDown),
-                    const SizedBox(width:10),
-                    const Text(
-                      "+251",
-                      style: TextStyle(fontSize: 15),
-                    ),
-                  ],
+            // Country selector — tappable, opens bottom-sheet picker
+            GestureDetector(
+              onTap: widget.enabled ? _showCountryPicker : null,
+              child: Container(
+                height: widget.height,
+                padding:
+                    const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                margin: const EdgeInsets.only(right: 7.5),
+                decoration: BoxDecoration(
+                  color: AppColors.inputBgColor,
+                  borderRadius: BorderRadius.circular(widget.radius),
+                ),
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_selected.flag,
+                          style: const TextStyle(fontSize: 18)),
+                      const SizedBox(width: 6),
+                      Text(_selected.dialCode,
+                          style: const TextStyle(fontSize: 14)),
+                      if (widget.enabled)
+                        const Icon(Icons.arrow_drop_down,
+                            size: 18, color: Colors.grey),
+                    ],
+                  ),
                 ),
               ),
             ),
+            // Phone number input field
             Expanded(
               child: TextFormField(
                 keyboardType: TextInputType.phone,
-                controller: controller,
-                enabled: enabled,
-                focusNode: focus,
+                controller: widget.controller,
+                enabled: widget.enabled,
+                focusNode: widget.focus,
                 style: const TextStyle(fontSize: 15),
                 textAlignVertical: TextAlignVertical.center,
                 autovalidateMode: AutovalidateMode.onUnfocus,
                 cursorColor: Colors.black,
-                validator: (value) {
-                  return validatePhone(value);
-                },
+                validator: (value) =>
+                    validatePhone(value, country: _selected),
                 onFieldSubmitted: (value) {
-                  if (focusNext != null) {
-                    FocusScope.of(context).requestFocus(focusNext);
-                    Scrollable.ensureVisible(focusNext!.context!, alignment: 0.5);
+                  if (widget.focusNext != null) {
+                    FocusScope.of(context).requestFocus(widget.focusNext);
+                    Scrollable.ensureVisible(
+                        widget.focusNext!.context!,
+                        alignment: 0.5);
                   } else {
                     FocusScope.of(context).unfocus();
                   }
@@ -437,26 +519,29 @@ class PhoneInputBoxWidget extends StatelessWidget {
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.inputBgColor,
-                  hintText: placeHolder ?? 'validation.enter_phone'.tr,
-                  hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
+                  hintText: widget.placeHolder ?? 'validation.enter_phone'.tr,
+                  hintStyle:
+                      const TextStyle(color: Colors.grey, fontSize: 14),
                   contentPadding: const EdgeInsets.only(left: 20),
                   focusedBorder: OutlineInputBorder(
                     borderSide: const BorderSide(color: AppColors.primary),
-                    borderRadius: BorderRadius.circular(radius),
+                    borderRadius: BorderRadius.circular(widget.radius),
                   ),
                   enabledBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: Colors.transparent),
-                      borderRadius: BorderRadius.circular(radius)),
+                      borderSide:
+                          const BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(widget.radius)),
                   errorBorder: OutlineInputBorder(
                     borderSide: const BorderSide(color: AppColors.red),
-                    borderRadius: BorderRadius.circular(radius),
+                    borderRadius: BorderRadius.circular(widget.radius),
                   ),
                   border: OutlineInputBorder(
-                      borderSide: const BorderSide(color: Colors.transparent),
-                      borderRadius: BorderRadius.circular(radius)),
+                      borderSide:
+                          const BorderSide(color: Colors.transparent),
+                      borderRadius: BorderRadius.circular(widget.radius)),
                   focusedErrorBorder: OutlineInputBorder(
                     borderSide: const BorderSide(color: AppColors.red),
-                    borderRadius: BorderRadius.circular(radius),
+                    borderRadius: BorderRadius.circular(widget.radius),
                   ),
                 ),
               ),
@@ -464,6 +549,93 @@ class PhoneInputBoxWidget extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Private bottom-sheet country picker used by PhoneInputBoxWidget
+// ---------------------------------------------------------------------------
+class _CountryPickerSheet extends StatefulWidget {
+  final CountryCode selected;
+  const _CountryPickerSheet({required this.selected});
+
+  @override
+  State<_CountryPickerSheet> createState() => _CountryPickerSheetState();
+}
+
+class _CountryPickerSheetState extends State<_CountryPickerSheet> {
+  String _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = kCountryCodes
+        .where((c) =>
+            c.name.toLowerCase().contains(_search.toLowerCase()) ||
+            c.dialCode.contains(_search))
+        .toList();
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      maxChildSize: 0.9,
+      builder: (_, scrollController) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          children: [
+            Container(
+              width: 40, height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text('select_country'.tr,
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            TextField(
+              decoration: InputDecoration(
+                hintText: 'search_country'.tr,
+                prefixIcon: const Icon(Icons.search),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                contentPadding: const EdgeInsets.symmetric(
+                    vertical: 8, horizontal: 12),
+              ),
+              onChanged: (v) => setState(() => _search = v),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: filtered.length,
+                itemBuilder: (_, i) {
+                  final c = filtered[i];
+                  final isSelected =
+                      c.dialCode == widget.selected.dialCode &&
+                      c.name == widget.selected.name;
+                  return ListTile(
+                    leading: Text(c.flag,
+                        style: const TextStyle(fontSize: 24)),
+                    title: Text(c.name),
+                    trailing: Text(c.dialCode,
+                        style: TextStyle(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.grey)),
+                    selected: isSelected,
+                    selectedTileColor:
+                        AppColors.primary.withOpacity(0.08),
+                    onTap: () => Navigator.pop(context, c),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

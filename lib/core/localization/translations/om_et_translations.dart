@@ -88,6 +88,10 @@ const Map<String, String> omET = {
   'auth.login.forgot_password': 'Paaswoordii irraanfatteettaa?',
   'auth.login.no_account': 'Akaawuntii hin qabduu? ',
   'auth.login.sign_up': 'Galmaa\'i',
+  'auth.login.use_phone': 'Bilbila',
+  'auth.login.use_email': 'Imeelii',
+  'auth.login.email': 'Teessoo Imeelii',
+  'auth.login.email_placeholder': 'Imeelii kee galchi',
 
   // Register Screen
   'auth.register.title': 'Galmaa\'i',
@@ -543,6 +547,9 @@ const Map<String, String> omET = {
   'validation.phone_required': 'Lakkoofsa bilbilaa barbaachisaadha',
   'validation.phone_9_digits': 'Lakkoofsi bilbilaa dijiitii 9 qabaachuu qaba',
   'validation.phone_format_incorrect': 'Bifti lakkoofsa bilbilaa sirrii miti',
+  'validation.phone_digit_count': 'Lakkoofsi bilbilaa lakkoofsa @count qabaachuu qaba',
+  'select_country': 'Biyya filadhu',
+  'search_country': 'Biyya ykn koodii barbaadi...',
   'validation.invalid_email_format': 'Bifti imeelii sirrii hin taane',
   'validation.is_not_number': 'lakkoofsa sirrii miti',
   'validation.date_required': '@field barbaachisaadha',
