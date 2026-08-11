@@ -56,7 +56,7 @@ class FileStorageService {
   ) async {
     try {
       final taskDir = await getTaskDirectory(taskId);
-      final fileName = '$microTaskId.aac';
+      final fileName = '$microTaskId.m4a';
       final targetPath = '${taskDir.path}/$fileName';
 
       // Check if source and target are the same

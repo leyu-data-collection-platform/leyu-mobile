@@ -466,7 +466,7 @@ class HomeController extends GetxController {
 
       // Get task directory
       final taskDir = await _fileStorageService.getTaskDirectory(taskId);
-      final filePath = '${taskDir.path}/$microTaskId.aac';
+      final filePath = '${taskDir.path}/$microTaskId.m4a';
 
       return filePath;
     } catch (e) {
