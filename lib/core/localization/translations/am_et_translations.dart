@@ -338,6 +338,13 @@ const Map<String, String> amET = {
   'home.tasks.seconds_remaining': '@secondsሰ ይቀራል',
   'home.tasks.no_text_available': 'ምንም ጽሁፍ የለም',
   'home.tasks.no_image_available': 'ምንም ምስል የለም',
+  'home.tasks.report_prompt': 'ይህን ጥያቄ ሪፖርት ያድርጉ',
+  'home.tasks.report_prompt_title': 'በዚህ ጥያቄ ላይ ችግር ያለው ምንድን ነው?',
+  'home.tasks.report_prompt_subtitle': 'እናስወግደዋለን እና ሌላ አዲስ ጥያቄ እንሰጥዎታለን።',
+  'home.tasks.report_reason_nonsensical': 'ትርጉም አይሰጥም',
+  'home.tasks.report_reason_offensive': 'አጸያፊ ይዘት',
+  'home.tasks.report_reason_other': 'ሌላ ስህተት',
+  'home.tasks.report_prompt_success': 'ሪፖርት ተደርጓል። ቀጣዩ ጥያቄዎ ይኸውና።',
 
   // Task Test
   'home.tasks.test.title': 'የተግባር ሙከራ',

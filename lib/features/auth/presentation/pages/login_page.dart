@@ -67,11 +67,13 @@ class LoginPage extends StatelessWidget {
                           key: formKey,
                           child: Column(
                             children: [
-                              PhoneInputBoxWidget(
+                              InputBoxWidget(
+                                inputType: InputType.phoneOrEmail,
+                                label: "auth.login.identifier".tr,
+                                placeHolder: "auth.login.identifier_placeholder".tr,
                                 controller: _phoneNumberController,
                                 focus: _phoneNumberFocusNode,
                                 focusNext: _passwordFocusNode,
-                                placeHolder: "auth.login.phone_placeholder".tr,
                                 showLabel: true,
                               ),
                               SizedBox(height: 8),

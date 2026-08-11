@@ -17,6 +17,7 @@ import 'package:leyu_mobile/features/home/presentation/widgets/task_navigation_b
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:wave_blob/wave_blob.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../../core/utils/screen_size.dart';
 import '../../domain/entities/micro_task_entity.dart';
@@ -69,6 +70,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     _initializeRecordingState();
     _setupPageControllerListener();
     _requestMicrophonePermission(); // Request permissions on init
+    WakelockPlus.enable(); // Keep screen on while reading/recording prompts
   }
 
   void _setupPlayerStateListener() {
@@ -534,6 +536,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     _recorder.dispose();
     _player.dispose();
     _pageController.dispose();
+    WakelockPlus.disable();
     super.dispose();
   }
 
@@ -770,23 +773,108 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
         ],
       ),
       padding: const EdgeInsets.all(12),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: getScreenHeight(context) * 0.2,
-          minHeight: 50,
-        ),
-        child: Scrollbar(
-          thumbVisibility: true,
-          thickness: 4,
-          radius: const Radius.circular(8),
-          child: SingleChildScrollView(
-            child: Text(
-              task.microTasks[index].text ?? 'home.tasks.no_text_available'.tr,
-              style: const TextStyle(fontSize: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: getScreenHeight(context) * 0.2,
+              minHeight: 50,
+            ),
+            child: Scrollbar(
+              thumbVisibility: true,
+              thickness: 4,
+              radius: const Radius.circular(8),
+              child: SingleChildScrollView(
+                child: Text(
+                  task.microTasks[index].text ??
+                      'home.tasks.no_text_available'.tr,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
             ),
           ),
-        ),
+          TextButton.icon(
+            onPressed: () => _showReportPromptDialog(context),
+            icon: const Icon(Icons.flag_outlined, size: 16, color: Colors.redAccent),
+            label: Text(
+              'home.tasks.report_prompt'.tr,
+              style: const TextStyle(fontSize: 12, color: Colors.redAccent),
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  void _showReportPromptDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('home.tasks.report_prompt_title'.tr),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('home.tasks.report_prompt_subtitle'.tr,
+                style: const TextStyle(fontSize: 13, color: Colors.black54)),
+            const SizedBox(height: 12),
+            _buildReportReasonOption(
+                dialogContext, 'nonsensical', 'home.tasks.report_reason_nonsensical'.tr),
+            _buildReportReasonOption(
+                dialogContext, 'offensive', 'home.tasks.report_reason_offensive'.tr),
+            _buildReportReasonOption(
+                dialogContext, 'other', 'home.tasks.report_reason_other'.tr),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text('common.cancel'.tr),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReportReasonOption(
+      BuildContext dialogContext, String reason, String label) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.chevron_right, color: AppColors.primary),
+      title: Text(label, style: const TextStyle(fontSize: 14)),
+      onTap: () async {
+        Navigator.of(dialogContext).pop();
+        final reportedIndex = _controller.selectedMicroTaskIndex.value ?? 0;
+        final success = await _controller.reportCurrentMicroTask(reason);
+        if (success) {
+          showSuccessMessage('home.tasks.report_prompt_success'.tr);
+          // reportCurrentMicroTask reloads the task and resets the index to
+          // 0, but the replacement prompt lands in the same slot the
+          // reported one occupied -- resync the index and the PageView's
+          // physical page to that slot so the recording save path
+          // (derived from selectedMicroTaskIndex) matches what's on screen.
+          final newLength =
+              _controller.selectedTaskDetail.value?.microTasks.length ?? 0;
+          if (newLength > 0) {
+            final targetIndex = reportedIndex.clamp(0, newLength - 1);
+            _controller.selectedMicroTaskIndex.value = targetIndex;
+            if (_pageController.hasClients) {
+              _pageController.jumpToPage(targetIndex);
+            }
+            setState(() {
+              _currentFilePath = _controller.getRecordedAudioPath();
+              _hasRecording = _currentFilePath != null &&
+                  File(_currentFilePath!).existsSync();
+            });
+          }
+        }
+      },
     );
   }
 

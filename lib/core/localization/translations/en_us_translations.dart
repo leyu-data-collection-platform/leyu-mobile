@@ -350,6 +350,14 @@ const Map<String, String> enUS = {
   'home.tasks.seconds_remaining': '@secondss remaining',
   'home.tasks.no_text_available': 'No text available',
   'home.tasks.no_image_available': 'No image available',
+  'home.tasks.report_prompt': 'Report this prompt',
+  'home.tasks.report_prompt_title': 'What\'s wrong with this prompt?',
+  'home.tasks.report_prompt_subtitle':
+      'We\'ll remove it and give you a new one to read instead.',
+  'home.tasks.report_reason_nonsensical': 'Doesn\'t make sense',
+  'home.tasks.report_reason_offensive': 'Offensive content',
+  'home.tasks.report_reason_other': 'Other error',
+  'home.tasks.report_prompt_success': 'Reported. Here\'s your next prompt.',
 
   // Task Test
   'home.tasks.test.title': 'Task Test',

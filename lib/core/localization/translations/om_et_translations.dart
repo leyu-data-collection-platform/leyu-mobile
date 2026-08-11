@@ -359,6 +359,14 @@ const Map<String, String> omET = {
   'home.tasks.seconds_remaining': '@secondss hafe',
   'home.tasks.no_text_available': 'Barreeffamni hin jiru',
   'home.tasks.no_image_available': 'Suuraan hin jiru',
+  'home.tasks.report_prompt': 'Gaaffii kana gabaasi',
+  'home.tasks.report_prompt_title': 'Gaaffii kana irratti rakkinni maali?',
+  'home.tasks.report_prompt_subtitle':
+      'Ni balleessina, gaaffii haaraa siif kennina.',
+  'home.tasks.report_reason_nonsensical': 'Hiikaa hin qabu',
+  'home.tasks.report_reason_offensive': 'Qabiyyee balaa qabu',
+  'home.tasks.report_reason_other': 'Dogoggora biraa',
+  'home.tasks.report_prompt_success': 'Gabaafameera. Gaaffiin itti aanu kunooti.',
 
   // Task Test
   'home.tasks.test.title': 'Qormaata Hojii',

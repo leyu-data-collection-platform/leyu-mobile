@@ -46,6 +46,7 @@ dependencies:
   onesignal_flutter: ^5.2.5
   flutter_dotenv: ^5.1.0
   ethiopian_date_picker: ^0.0.7
+  wakelock_plus: ^1.2.8
   flutter:
     sdk: flutter
 

@@ -82,4 +82,15 @@ class TaskRemoteDataSource{
     return response.data['data'] as List<dynamic>;
   }
 
+  Future<String?> reportMicroTask(String taskId, String microTaskId, String reason, {String? note}) async {
+    final response = await _apiClient.post('/task-distribution/$taskId/report-micro-task',
+        data: {
+          'micro_task_id': microTaskId,
+          'reason': reason,
+          if (note != null) 'note': note,
+        });
+    print('Response from reportMicroTask: ${response.data}');
+    return response.data['data']?['replacement_micro_task_id'] as String?;
+  }
+
 }

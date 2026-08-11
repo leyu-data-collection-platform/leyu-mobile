@@ -75,4 +75,17 @@ class TaskUsecase{
     });
   }
 
+  /// Reports a prompt as unusable and requests a replacement. Returns true
+  /// if the report succeeded (a replacement may or may not have been
+  /// available; either way the bad prompt is no longer in the batch).
+  Future<bool> reportMicroTask(String taskId, String microTaskId, String reason, {String? note}) async {
+    final result = await _taskRepository.reportMicroTask(taskId, microTaskId, reason, note: note);
+    return result.fold((failure) {
+      showErrorMessage("Reporting prompt failed: ${failure.message}");
+      return false;
+    }, (_) {
+      return true;
+    });
+  }
+
 }
