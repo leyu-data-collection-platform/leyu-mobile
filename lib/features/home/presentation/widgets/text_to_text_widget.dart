@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:leyu_mobile/core/constants/screen_constants.dart';
 import 'package:leyu_mobile/core/theme/app_colors.dart';
@@ -139,10 +138,12 @@ class _TextToTextWidgetState extends State<TextToTextWidget> {
     final currentLength = _textController.text.trim().length;
 
     if (currentLength == 0) return false;
-    if (task.minCharacters != null && currentLength < task.minCharacters!)
+    if (task.minCharacters != null && currentLength < task.minCharacters!) {
       return false;
-    if (task.maxCharacters != null && currentLength > task.maxCharacters!)
+    }
+    if (task.maxCharacters != null && currentLength > task.maxCharacters!) {
       return false;
+    }
 
     return true;
   }
@@ -540,6 +541,7 @@ class _TextToTextWidgetState extends State<TextToTextWidget> {
     final nextEligibleIndex = _findNextEligibleIndex(task, currentIndex);
 
     if (nextEligibleIndex != null) {
+      if (!context.mounted) return;
       await _navigateToNextTask(context, task, nextEligibleIndex);
     } else {
       _submitFinalTask(inputText);
@@ -564,9 +566,13 @@ class _TextToTextWidgetState extends State<TextToTextWidget> {
     if (_textFocusNode.hasFocus) {
       _textFocusNode.unfocus();
     }
-    FocusScope.of(context).unfocus();
+    if (context.mounted) {
+      FocusScope.of(context).unfocus();
+    }
 
     await Future.delayed(const Duration(milliseconds: 300));
+
+    if (!context.mounted) return;
 
     final screenHeight = MediaQuery.of(context).size.height;
     final isSmallScreen = ScreenConstants.isSmallScreen(screenHeight);
@@ -595,6 +601,8 @@ class _TextToTextWidgetState extends State<TextToTextWidget> {
         duration: const Duration(milliseconds: 400),
         curve: Curves.easeInOut,
       );
+
+      if (!context.mounted) return;
 
       _isNavigating = false;
     }
