@@ -1,3 +1,5 @@
+import 'core/theme/app_themes.dart';
+import 'core/services/theme_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
@@ -53,6 +55,7 @@ void main() async {
   // Initialize OneSignal
   await OneSignalService.initialize();
 
+  await ThemeService.init();
   runApp(const MyApp());
 }
 
@@ -90,21 +93,20 @@ Future<void> _performStartupCleanup() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return GetMaterialApp(
+    return Obx(() => GetMaterialApp(
       title: 'Leyu',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamily: 'openSans', useMaterial3: false),
-      // Localization configuration
+      theme: AppThemes.light,
+      darkTheme: AppThemes.dark,
+      themeMode: ThemeService().theme,
       translations: AppTranslations(),
       locale: Get.find<LocalizationController>().locale,
       fallbackLocale: const Locale('en', 'US'),
-
       initialRoute: AppPages.initial,
       getPages: AppPages.routes,
       defaultTransition: Transition.fadeIn,
-    );
+    ));
   }
 }
