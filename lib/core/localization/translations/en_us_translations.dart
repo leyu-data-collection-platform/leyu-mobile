@@ -49,6 +49,10 @@ const Map<String, String> enUS = {
   'common.show': 'Show',
   'common.hide': 'Hide',
   'common.select_language': 'Select Language',
+  'common.select_theme': 'App Theme',
+  'common.theme_system': 'Match system setting',
+  'common.theme_light': 'Light',
+  'common.theme_dark': 'Dark',
   'common.more': 'More',
   'common.less': 'Less',
   'common.all': 'All',
@@ -77,9 +81,11 @@ const Map<String, String> enUS = {
   // Login Screen
   'auth.login.title': 'Login',
   'auth.login.welcome': 'Welcome back!',
-  'auth.login.subtitle': 'Enter Your phone number and password to login',
+  'auth.login.subtitle': 'Enter your phone number or email and password to login',
   'auth.login.phone': 'Phone Number',
   'auth.login.phone_placeholder': 'Enter your phone number',
+  'auth.login.identifier': 'Phone Number or Email',
+  'auth.login.identifier_placeholder': 'Enter your phone number or email',
   'auth.login.password': 'Password',
   'auth.login.password_placeholder': 'Enter your password',
   'auth.login.button': 'Login',
@@ -87,6 +93,9 @@ const Map<String, String> enUS = {
   'auth.login.forgot_password': 'Forgot Password?',
   'auth.login.no_account': "Don't have an account? ",
   'auth.login.sign_up': 'Sign up',
+  'auth.login.choose_signup_method': 'How would you like to sign up?',
+  'auth.login.sign_up_with_phone': 'Sign up with Phone',
+  'auth.login.sign_up_with_email': 'Sign up with Email',
 
   // Register Screen
   'auth.register.title': 'Register',
@@ -350,6 +359,14 @@ const Map<String, String> enUS = {
   'home.tasks.seconds_remaining': '@secondss remaining',
   'home.tasks.no_text_available': 'No text available',
   'home.tasks.no_image_available': 'No image available',
+  'home.tasks.report_prompt': 'Report this prompt',
+  'home.tasks.report_prompt_title': 'What\'s wrong with this prompt?',
+  'home.tasks.report_prompt_subtitle':
+      'We\'ll remove it and give you a new one to read instead.',
+  'home.tasks.report_reason_nonsensical': 'Doesn\'t make sense',
+  'home.tasks.report_reason_offensive': 'Offensive content',
+  'home.tasks.report_reason_other': 'Other error',
+  'home.tasks.report_prompt_success': 'Reported. Here\'s your next prompt.',
 
   // Task Test
   'home.tasks.test.title': 'Task Test',
@@ -529,6 +546,8 @@ const Map<String, String> enUS = {
   'validation.phone_required': 'Phone number is required',
   'validation.phone_9_digits': 'Phone number should have 9 digits',
   'validation.phone_format_incorrect': 'Phone number format is incorrect',
+  'validation.phone_or_email_required': 'Phone number or email is required',
+  'validation.phone_or_email_invalid': 'Enter a valid phone number or email',
   'validation.invalid_email_format': 'Invalid email format',
   'validation.is_not_number': 'is not a valid number',
   'validation.date_required': '@field is required',

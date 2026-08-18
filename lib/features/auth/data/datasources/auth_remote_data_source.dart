@@ -35,10 +35,12 @@ class AuthRemoteDataSource {
     }
   }
 
-  Future<void> registerProfile(NewUser newUser) async {
+  /// Registers a standalone Contributor account directly (email+password,
+  /// no phone/OTP, no task attached). Public endpoint — returns tokens so
+  /// the app can log the user straight in.
+  Future<LoginResponse> registerProfile(NewUser newUser) async {
     try {
-      // Create FormData for multipart upload
-      final formData = FormData.fromMap({
+      final response = await _apiClient.post('/iam/users/register', data: {
         'first_name': newUser.firstName,
         'middle_name': newUser.middleName,
         'last_name': newUser.lastName,
@@ -49,22 +51,7 @@ class AuthRemoteDataSource {
         'dialect_id': newUser.dialectId,
         'language_id': newUser.languageId,
       });
-
-      // Add referral code if provided
-      if (newUser.referralCode != null && newUser.referralCode!.isNotEmpty) {
-        formData.fields.add(MapEntry('referral_code', newUser.referralCode!));
-      }
-
-      // Add national ID file if provided
-      if (newUser.nationalIdPath != null &&
-          newUser.nationalIdPath!.isNotEmpty) {
-        formData.files.add(MapEntry(
-          'national_id',
-          await MultipartFile.fromFile(newUser.nationalIdPath!),
-        ));
-      }
-
-      await _apiClient.patch('/iam/users', data: formData);
+      return LoginResponse.fromJson(response.data);
     } catch (e) {
       rethrow;
     }

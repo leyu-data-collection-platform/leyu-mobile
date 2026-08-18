@@ -65,18 +65,33 @@ class AuthUseCase {
 
   Future<void> registerProfile(NewUser newUser) async {
     final result = await _authRepository.registerProfile(newUser);
-    result.fold(
-      (failure) =>
+    await result.fold(
+      (failure) async =>
           showErrorMessage("Registering profile failed: ${failure.message}"),
-      (_) {
-        showSuccessMessage("Profile registered successfully!");
-        Get.offAllNamed(AppRoutes.login);
+      (authResponse) async {
+        showSuccessMessage("Account created! Welcome to Leyu.");
+        await _localStorage.saveTokens(
+          accessToken: authResponse.accessToken,
+          refreshToken: authResponse.refreshToken,
+        );
+        await _localStorage.saveUser(authResponse.user);
+
+        final userId = authResponse.user.id.toString();
+        await OneSignalService.loginUser(userId);
+        await OneSignalService.setUserTags({
+          'role': authResponse.user.role?.name ?? 'unknown',
+          'phone': authResponse.user.phoneNumber ?? '',
+        });
+
+        Get.offAllNamed(AppRoutes.home);
       },
     );
   }
 
-  Future<void> login(String phone, String password) async {
-    final result = await _authRepository.login('+251$phone', password);
+  Future<void> login(String identifier, String password) async {
+    final formattedIdentifier =
+        identifier.contains('@') ? identifier : '+251$identifier';
+    final result = await _authRepository.login(formattedIdentifier, password);
     result.fold(
       (failure) => {showErrorMessage("Login failed: ${failure.message}")},
       (authResponse) async {

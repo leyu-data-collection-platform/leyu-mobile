@@ -28,7 +28,7 @@ class LoginPage extends StatelessWidget {
     return Obx(() => PopScope(
       canPop: !_authController.isLoggingIn.value,
       child: Scaffold(
-        backgroundColor: AppColors.appBgColor,
+        backgroundColor: AppColors.background,
         resizeToAvoidBottomInset: false,
         body: SafeArea(
           child: LoadingOverlayWidget(
@@ -61,17 +61,19 @@ class LoginPage extends StatelessWidget {
                         SizedBox(height: getScreenHeight(context)*0.02,),
                         Text("auth.login.welcome".tr,style: const TextStyle(fontSize: 28,fontWeight: FontWeight.w900),),
                         SizedBox(height: getScreenHeight(context) * 0.01),
-                        Text("auth.login.subtitle".tr,style: const TextStyle(fontSize: 13,color: Colors.black54),),
+                        Text("auth.login.subtitle".tr,style: TextStyle(fontSize: 13,color: AppColors.textSecondary),),
                         SizedBox(height: getScreenHeight(context) * 0.02),
                         Form(
                           key: formKey,
                           child: Column(
                             children: [
-                              PhoneInputBoxWidget(
+                              InputBoxWidget(
+                                inputType: InputType.phoneOrEmail,
+                                label: "auth.login.identifier".tr,
+                                placeHolder: "auth.login.identifier_placeholder".tr,
                                 controller: _phoneNumberController,
                                 focus: _phoneNumberFocusNode,
                                 focusNext: _passwordFocusNode,
-                                placeHolder: "auth.login.phone_placeholder".tr,
                                 showLabel: true,
                               ),
                               SizedBox(height: 8),
@@ -105,9 +107,7 @@ class LoginPage extends StatelessWidget {
                                 children: [
                                   Text("auth.login.no_account".tr),
                                   InkWell(
-                                    onTap: () {
-                                      Get.toNamed(AppRoutes.register);
-                                    },
+                                    onTap: () => _showSignUpMethodPicker(context),
                                     child: Text(
                                       "auth.login.sign_up".tr,
                                       style: const TextStyle(fontWeight: FontWeight.bold, decoration: TextDecoration.underline,color: AppColors.primary),
@@ -143,5 +143,53 @@ class LoginPage extends StatelessWidget {
         ),
       ),
     ));
+  }
+
+  // Two registration paths exist: the original phone/OTP flow (still fully
+  // intact -- see AppRoutes.register / RegisterPage) and email+password
+  // (AppRoutes.registerProfile, added because Afro Message SMS credentials
+  // were never configured for our own deployment). "Sign up" used to skip
+  // straight to the email flow, silently dropping OTP as an option for every
+  // new user -- even an operator who *does* configure real SMS credentials
+  // would never see it offered. This picker restores it as a genuine choice.
+  void _showSignUpMethodPicker(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                "auth.login.choose_signup_method".tr,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ButtonWidget(
+                text: "auth.login.sign_up_with_phone".tr,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Get.toNamed(AppRoutes.register);
+                },
+              ),
+              const SizedBox(height: 12),
+              ButtonWidget(
+                text: "auth.login.sign_up_with_email".tr,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Get.toNamed(AppRoutes.registerProfile);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

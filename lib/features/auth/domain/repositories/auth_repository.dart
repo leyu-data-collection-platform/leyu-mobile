@@ -31,7 +31,7 @@ class AuthRepository {
     }
   }
 
-  Future<Either<Failure, void>> registerProfile(NewUser newUser) async {
+  Future<Either<Failure, LoginResponse>> registerProfile(NewUser newUser) async {
     try {
       final response = await _remoteDataSource.registerProfile(newUser);
       return Right(response);

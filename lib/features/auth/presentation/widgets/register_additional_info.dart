@@ -178,7 +178,7 @@ class _RegisterAdditionalInfoWidgetState
                         controller: _emailController,
                         focus: _emailFocusNode,
                         showLabel: true,
-                        isOptional: true,
+                        isOptional: false,
                       ),
                       SizedBox(height: getScreenHeight(context) * 0.01),
                       InputBoxWidget(

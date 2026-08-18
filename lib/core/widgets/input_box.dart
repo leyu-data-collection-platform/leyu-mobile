@@ -8,7 +8,7 @@ import 'package:leyu_mobile/core/widgets/image.dart';
 import '../utils/screen_size.dart';
 
 enum InputType{
-  text,password,email,confirmPass,money,number,other
+  text,password,email,confirmPass,money,number,other,phoneOrEmail
 }
 
 String? validateInput(String? value,String label,{bool shouldValidate = true}) {
@@ -70,6 +70,22 @@ String? validatePhone(String? value) {
   }
 
   return null;
+}
+
+String? validatePhoneOrEmail(String? value) {
+  if (value == null || value.isEmpty || value.isBlank!) {
+    return 'validation.phone_or_email_required'.tr;
+  }
+
+  final phoneRegex = RegExp(r'^[0-9]{9}$');
+  final emailPattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$';
+  final emailRegex = RegExp(emailPattern);
+
+  if (phoneRegex.hasMatch(value) || emailRegex.hasMatch(value)) {
+    return null;
+  }
+
+  return 'validation.phone_or_email_invalid'.tr;
 }
 
 String? validateEmail(String? value){
@@ -196,7 +212,7 @@ class _InputBoxWidgetState extends State<InputBoxWidget> {
             validator: (value) => _getValidator(widget.inputType, value),
             decoration: InputDecoration(
               filled: true,
-              fillColor: AppColors.inputBgColor,
+              fillColor: AppColors.inputFill,
               hintText: widget.placeHolder ?? 'validation.enter_field'.trParams({'field': widget.label}),
               hintStyle: const TextStyle(fontSize: 13, color: Colors.grey),
               errorStyle: const TextStyle(fontSize:10, color: AppColors.red),
@@ -256,6 +272,8 @@ class _InputBoxWidgetState extends State<InputBoxWidget> {
       case InputType.number:
       case InputType.money:
         return const TextInputType.numberWithOptions(signed: true);
+      case InputType.phoneOrEmail:
+        return TextInputType.emailAddress;
       default:
         return TextInputType.text;
     }
@@ -270,7 +288,13 @@ class _InputBoxWidgetState extends State<InputBoxWidget> {
       case InputType.confirmPass:
         return validateConfirmPass(value, "Confirm Password", widget.pass!);
       case InputType.email:
+        if (!widget.isOptional && (value == null || value.trim().isEmpty)) {
+          return validateInput(value, widget.label,
+              shouldValidate: widget.shouldValidate);
+        }
         return validateEmail(value);
+      case InputType.phoneOrEmail:
+        return validatePhoneOrEmail(value);
       case InputType.money:
       case InputType.number:
         return widget.isOptional ? null : validateNumber(value, widget.label);
@@ -397,7 +421,7 @@ class PhoneInputBoxWidget extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8,horizontal: 10),
               margin: const EdgeInsets.only(right: 7.5),
               decoration: BoxDecoration(
-                color: AppColors.inputBgColor,
+                color: AppColors.inputFill,
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: Center(
@@ -436,7 +460,7 @@ class PhoneInputBoxWidget extends StatelessWidget {
                 },
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: AppColors.inputBgColor,
+                  fillColor: AppColors.inputFill,
                   hintText: placeHolder ?? 'validation.enter_phone'.tr,
                   hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
                   contentPadding: const EdgeInsets.only(left: 20),
