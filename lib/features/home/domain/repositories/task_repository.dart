@@ -66,4 +66,13 @@ class TaskRepository {
     }
   }
 
+  Future<Either<Failure, String?>> reportMicroTask(String taskId, String microTaskId, String reason, {String? note}) async {
+    try {
+      final replacementId = await _remoteDataSource.reportMicroTask(taskId, microTaskId, reason, note: note);
+      return Right(replacementId);
+    } on Exception catch (e) {
+      return Left(mapExceptionToFailure(e));
+    }
+  }
+
 }

@@ -164,10 +164,15 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
   void _startDurationTracking() {
     _durationTimer?.cancel();
     final startTime = DateTime.now();
+    // Baseline carries forward whatever was already accumulated before this
+    // call -- without it, resuming after a pause would restart the on-screen
+    // timer from zero instead of continuing from where it left off, even
+    // though the underlying recording (and its real duration) is continuous.
+    final baseDuration = _recordingDuration;
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_isRecording && mounted) {
+      if (_isRecording && !_isPaused && mounted) {
         setState(() {
-          _recordingDuration = DateTime.now().difference(startTime);
+          _recordingDuration = baseDuration + DateTime.now().difference(startTime);
         });
       }
     });
@@ -292,6 +297,59 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
     }
   }
 
+  // Pausing (record package) keeps the same underlying file and session
+  // open -- resuming continues appending to it, so a contributor who hits a
+  // hard word mid-take can pause, practice it, and continue the same
+  // recording instead of restarting from scratch.
+  Future<void> _pauseRecording() async {
+    try {
+      await _recorder.pause();
+      _amplitudeTimer?.cancel();
+      _durationTimer?.cancel();
+      setState(() {
+        _isPaused = true;
+      });
+    } catch (e) {
+      showErrorMessage('Failed to pause recording: $e');
+    }
+  }
+
+  Future<void> _resumeRecording() async {
+    try {
+      await _recorder.resume();
+      _startAmplitudeTracking();
+      _startDurationTracking();
+      setState(() {
+        _isPaused = false;
+      });
+    } catch (e) {
+      showErrorMessage('Failed to resume recording: $e');
+    }
+  }
+
+  // Long-press while paused: finalize and play back the recording.
+  //
+  // This can't preview the still-open, unfinalized session directly --
+  // Android's MediaRecorder only writes the MP4 container's duration/seek
+  // metadata (the moov atom) on stop(), so the file isn't a valid, readable
+  // media source while paused (confirmed on-device: just_audio/ExoPlayer
+  // throws a source error trying to open it). So this reuses the same
+  // validated stop-and-finalize path submit uses, then plays the result.
+  // Trade-off: after previewing, the take is finalized -- tapping the main
+  // button now reviews via playback rather than resuming: submit or reset,
+  // not "keep adding to this take." Pausing and resuming without previewing
+  // still works for unlimited cycles; this only affects the "listen back"
+  // gesture specifically.
+  Future<void> _previewPausedRecording() async {
+    if (!_isPaused) return;
+    await _stopRecording();
+    // If duration validation failed, _stopRecording() already showed its
+    // own error and reset state -- nothing left to preview.
+    if (_hasRecording) {
+      await _startPlaying();
+    }
+  }
+
   bool _validateRecordingDuration() {
     if (_controller.selectedTaskDetail.value!.task.type !=
         TaskType.Image_to_Speech) {
@@ -367,6 +425,19 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
     }
   }
 
+  // Submit is reachable directly from a paused recording (no separate "stop"
+  // step) -- finalize the session first so there's a complete, valid file to
+  // submit. _stopRecording() already validates min/max duration; if that
+  // fails it shows its own error and resets state, so bail out without
+  // attempting to submit an incomplete/invalid take.
+  Future<void> _handleSubmitTap() async {
+    if (_isPaused) {
+      await _stopRecording();
+      if (!_hasRecording) return;
+    }
+    await _submitRecording();
+  }
+
   Future<void> _submitRecording() async {
     try {
       if (_currentFilePath == null) {
@@ -429,8 +500,21 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
     }
   }
 
-  void _toggleRecording() {
-    _isRecording ? _stopRecording() : _startRecording();
+  // First tap starts recording; tapping again while recording pauses it
+  // (not stops -- the same file/session stays open so resuming continues
+  // the same take); tapping again while paused resumes. If a take was
+  // already finalized (e.g. a previous submit attempt failed and left one
+  // in place), tapping reviews it via playback instead.
+  void _handleMainButtonTap() {
+    if (_isPaused) {
+      _resumeRecording();
+    } else if (_isRecording) {
+      _pauseRecording();
+    } else if (_hasRecording) {
+      _togglePlayback();
+    } else {
+      _startRecording();
+    }
   }
 
   void _togglePlayback() {
@@ -438,6 +522,20 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
   }
 
   void _handleRestart() async {
+    _amplitudeTimer?.cancel();
+    _durationTimer?.cancel();
+
+    // Reset is now reachable from a paused (not yet finalized) recording --
+    // close the native recording session first, otherwise the plugin is
+    // left holding a session open for a file we're about to delete below.
+    try {
+      if (await _recorder.isRecording() || await _recorder.isPaused()) {
+        await _recorder.stop();
+      }
+    } catch (e) {
+      // Ignore
+    }
+
     try {
       await _player.stop();
       await _player.seek(Duration.zero);
@@ -685,7 +783,7 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
       height: getScreenHeight(context) * 0.3,
       margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -767,7 +865,7 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
     final maxSeconds = _controller.selectedTaskDetail.value!.maxSeconds;
     final currentSeconds = _recordingDuration.inSeconds;
 
-    Color durationColor = AppColors.darkGray;
+    Color durationColor = AppColors.textPrimary;
     String? warningText;
 
     if (task.type == TaskType.Image_to_Speech) {
@@ -794,7 +892,7 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
       width: getScreenWidth(context) - 30,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFFEBEDF1),
+        color: AppColors.inputFill,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -852,14 +950,14 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
           width: getScreenWidth(context) - 30,
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: const Color(0xFFEBEDF1),
+            color: AppColors.inputFill,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
             children: [
               Text(
                 'Current: $currentMinutes:$currentSeconds / Total: $totalMinutes:$totalSeconds',
-                style: const TextStyle(fontSize: 14, color: AppColors.darkGray),
+                style: TextStyle(fontSize: 14, color: AppColors.textPrimary),
               ),
               const SizedBox(height: 8),
               LinearProgressIndicator(
@@ -882,9 +980,11 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        if (_hasRecording) _buildRestartButton(useGlobalKey: useGlobalKeys),
+        if (_hasRecording || _isPaused)
+          _buildRestartButton(useGlobalKey: useGlobalKeys),
         _buildMainRecordingButton(useGlobalKey: useGlobalKeys),
-        if (_hasRecording) _buildSubmitButton(useGlobalKey: useGlobalKeys),
+        if (_hasRecording || _isPaused)
+          _buildSubmitButton(useGlobalKey: useGlobalKeys),
       ],
     );
   }
@@ -892,7 +992,7 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
   Widget _buildRestartButton({bool useGlobalKey = true}) {
     return _buildRecordingButton(
       key: useGlobalKey ? widget.restartButtonKey : null,
-      icon: const Icon(Icons.restart_alt, color: AppColors.darkGray),
+      icon: Icon(Icons.restart_alt, color: AppColors.textPrimary),
       onPressed: _handleRestart,
     );
   }
@@ -900,7 +1000,11 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
   Widget _buildMainRecordingButton({bool useGlobalKey = true}) {
     return GestureDetector(
       key: useGlobalKey ? widget.micButtonKey : null,
-      onTap: _hasRecording ? _togglePlayback : _toggleRecording,
+      onTap: _handleMainButtonTap,
+      // Default long-press threshold (~500ms) -- long enough that a normal
+      // tap-to-pause/resume never misfires into a preview, short enough that
+      // it doesn't feel like a stuck button.
+      onLongPress: _isPaused ? _previewPausedRecording : null,
       child: SizedBox(
         width: 120,
         height: 120,
@@ -936,6 +1040,8 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
   }
 
   IconData _getWaveBlobIcon() {
+    if (_isPaused) return Icons.mic; // tap to resume, hold to preview
+    if (_isRecording) return Icons.pause; // tap to pause
     if (_hasRecording && _isPlaying) return Icons.pause;
     if (_hasRecording && !_isPlaying) return Icons.play_arrow;
     return Icons.stop;
@@ -972,7 +1078,7 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
                   ),
                 )
               : const Icon(Icons.check, color: AppColors.primary),
-          onPressed: _submitRecording,
+          onPressed: _handleSubmitTap,
         ));
   }
 
@@ -981,9 +1087,11 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
-          _isRecording
-              ? 'home.tasks.recording'.tr
-              : 'home.tasks.tap_to_record'.tr,
+          _isPaused
+              ? 'home.tasks.recording_paused'.tr
+              : _isRecording
+                  ? 'home.tasks.recording'.tr
+                  : 'home.tasks.tap_to_record'.tr,
           style: TextStyle(
             color: (_isRecording && !_isPaused) || _isPlaying
                 ? AppColors.primary
@@ -1023,8 +1131,8 @@ class _ImageToSpeechWidgetState extends State<ImageToSpeechWidget> {
           width: 50,
           height: 50,
           padding: const EdgeInsets.all(5.0),
-          decoration: const BoxDecoration(
-            color: Color(0xFFE3EbF3),
+          decoration: BoxDecoration(
+            color: AppColors.inputFill,
             shape: BoxShape.circle,
           ),
           child: Center(child: icon),

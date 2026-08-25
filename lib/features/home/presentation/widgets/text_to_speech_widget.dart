@@ -16,6 +16,7 @@ import 'package:leyu_mobile/features/home/presentation/widgets/submission_widget
 import 'package:leyu_mobile/features/home/presentation/widgets/task_navigation_bar.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:wave_blob/wave_blob.dart';
 
 import '../../../../core/utils/screen_size.dart';
@@ -69,6 +70,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     _initializeRecordingState();
     _setupPageControllerListener();
     _requestMicrophonePermission(); // Request permissions on init
+    WakelockPlus.enable(); // Keep screen on while reading/recording prompts
   }
 
   void _setupPlayerStateListener() {
@@ -177,10 +179,15 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
   void _startDurationTracking() {
     _durationTimer?.cancel();
     final startTime = DateTime.now();
+    // Baseline carries forward whatever was already accumulated before this
+    // call -- without it, resuming after a pause would restart the on-screen
+    // timer from zero instead of continuing from where it left off, even
+    // though the underlying recording (and its real duration) is continuous.
+    final baseDuration = _recordingDuration;
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_isRecording && mounted) {
+      if (_isRecording && !_isPaused && mounted) {
         setState(() {
-          _recordingDuration = DateTime.now().difference(startTime);
+          _recordingDuration = baseDuration + DateTime.now().difference(startTime);
         });
       }
     });
@@ -326,6 +333,61 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     }
   }
 
+  // Pausing (record package) keeps the same underlying file and session
+  // open -- resuming continues appending to it, so a contributor who hits a
+  // hard word mid-take can pause, practice it, and continue the same
+  // recording instead of restarting from scratch.
+  Future<void> _pauseRecording() async {
+    try {
+      await _recorder.pause();
+      _amplitudeTimer?.cancel();
+      _durationTimer?.cancel();
+      setState(() {
+        _isPaused = true;
+      });
+    } catch (e) {
+      showErrorMessage('Failed to pause recording: $e');
+      print('Pause recording error: $e');
+    }
+  }
+
+  Future<void> _resumeRecording() async {
+    try {
+      await _recorder.resume();
+      _startAmplitudeTracking();
+      _startDurationTracking();
+      setState(() {
+        _isPaused = false;
+      });
+    } catch (e) {
+      showErrorMessage('Failed to resume recording: $e');
+      print('Resume recording error: $e');
+    }
+  }
+
+  // Long-press while paused: finalize and play back the recording.
+  //
+  // This can't preview the still-open, unfinalized session directly --
+  // Android's MediaRecorder only writes the MP4 container's duration/seek
+  // metadata (the moov atom) on stop(), so the file isn't a valid, readable
+  // media source while paused (confirmed on-device: just_audio/ExoPlayer
+  // throws a source error trying to open it). So this reuses the same
+  // validated stop-and-finalize path submit uses, then plays the result.
+  // Trade-off: after previewing, the take is finalized -- tapping the main
+  // button now reviews via playback rather than resuming: submit or reset,
+  // not "keep adding to this take." Pausing and resuming without previewing
+  // still works for unlimited cycles; this only affects the "listen back"
+  // gesture specifically.
+  Future<void> _previewPausedRecording() async {
+    if (!_isPaused) return;
+    await _stopRecording();
+    // If duration validation failed, _stopRecording() already showed its
+    // own error and reset state -- nothing left to preview.
+    if (_hasRecording) {
+      await _startPlaying();
+    }
+  }
+
   bool _validateRecordingDuration() {
     if (_controller.selectedTaskDetail.value!.task.type !=
         TaskType.Text_to_Speech) {
@@ -416,6 +478,19 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     }
   }
 
+  // Submit is reachable directly from a paused recording (no separate "stop"
+  // step) -- finalize the session first so there's a complete, valid file to
+  // submit. _stopRecording() already validates min/max duration; if that
+  // fails it shows its own error and resets state, so bail out without
+  // attempting to submit an incomplete/invalid take.
+  Future<void> _handleSubmitTap() async {
+    if (_isPaused) {
+      await _stopRecording();
+      if (!_hasRecording) return;
+    }
+    await _submitRecording();
+  }
+
   Future<void> _submitRecording() async {
     try {
       if (_currentFilePath == null) {
@@ -485,8 +560,21 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     }
   }
 
-  void _toggleRecording() {
-    _isRecording ? _stopRecording() : _startRecording();
+  // First tap starts recording; tapping again while recording pauses it
+  // (not stops -- the same file/session stays open so resuming continues
+  // the same take); tapping again while paused resumes. If a take was
+  // already finalized (e.g. a previous submit attempt failed and left one
+  // in place), tapping reviews it via playback instead.
+  void _handleMainButtonTap() {
+    if (_isPaused) {
+      _resumeRecording();
+    } else if (_isRecording) {
+      _pauseRecording();
+    } else if (_hasRecording) {
+      _togglePlayback();
+    } else {
+      _startRecording();
+    }
   }
 
   void _togglePlayback() {
@@ -494,6 +582,20 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
   }
 
   void _handleRestart() async {
+    _amplitudeTimer?.cancel();
+    _durationTimer?.cancel();
+
+    // Reset is now reachable from a paused (not yet finalized) recording --
+    // close the native recording session first, otherwise the plugin is
+    // left holding a session open for a file we're about to delete below.
+    try {
+      if (await _recorder.isRecording() || await _recorder.isPaused()) {
+        await _recorder.stop();
+      }
+    } catch (e) {
+      print('Error stopping recorder during restart: $e');
+    }
+
     // Stop and reset the player
     try {
       await _player.stop();
@@ -534,6 +636,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     _recorder.dispose();
     _player.dispose();
     _pageController.dispose();
+    WakelockPlus.disable();
     super.dispose();
   }
 
@@ -758,7 +861,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(10),
         boxShadow: [
           BoxShadow(
@@ -770,23 +873,108 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
         ],
       ),
       padding: const EdgeInsets.all(12),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: getScreenHeight(context) * 0.2,
-          minHeight: 50,
-        ),
-        child: Scrollbar(
-          thumbVisibility: true,
-          thickness: 4,
-          radius: const Radius.circular(8),
-          child: SingleChildScrollView(
-            child: Text(
-              task.microTasks[index].text ?? 'home.tasks.no_text_available'.tr,
-              style: const TextStyle(fontSize: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: getScreenHeight(context) * 0.2,
+              minHeight: 50,
+            ),
+            child: Scrollbar(
+              thumbVisibility: true,
+              thickness: 4,
+              radius: const Radius.circular(8),
+              child: SingleChildScrollView(
+                child: Text(
+                  task.microTasks[index].text ??
+                      'home.tasks.no_text_available'.tr,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
             ),
           ),
-        ),
+          TextButton.icon(
+            onPressed: () => _showReportPromptDialog(context),
+            icon: const Icon(Icons.flag_outlined, size: 16, color: Colors.redAccent),
+            label: Text(
+              'home.tasks.report_prompt'.tr,
+              style: const TextStyle(fontSize: 12, color: Colors.redAccent),
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  void _showReportPromptDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('home.tasks.report_prompt_title'.tr),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('home.tasks.report_prompt_subtitle'.tr,
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+            const SizedBox(height: 12),
+            _buildReportReasonOption(
+                dialogContext, 'nonsensical', 'home.tasks.report_reason_nonsensical'.tr),
+            _buildReportReasonOption(
+                dialogContext, 'offensive', 'home.tasks.report_reason_offensive'.tr),
+            _buildReportReasonOption(
+                dialogContext, 'other', 'home.tasks.report_reason_other'.tr),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text('common.cancel'.tr),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReportReasonOption(
+      BuildContext dialogContext, String reason, String label) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.chevron_right, color: AppColors.primary),
+      title: Text(label, style: const TextStyle(fontSize: 14)),
+      onTap: () async {
+        Navigator.of(dialogContext).pop();
+        final reportedIndex = _controller.selectedMicroTaskIndex.value ?? 0;
+        final success = await _controller.reportCurrentMicroTask(reason);
+        if (success) {
+          showSuccessMessage('home.tasks.report_prompt_success'.tr);
+          // reportCurrentMicroTask reloads the task and resets the index to
+          // 0, but the replacement prompt lands in the same slot the
+          // reported one occupied -- resync the index and the PageView's
+          // physical page to that slot so the recording save path
+          // (derived from selectedMicroTaskIndex) matches what's on screen.
+          final newLength =
+              _controller.selectedTaskDetail.value?.microTasks.length ?? 0;
+          if (newLength > 0) {
+            final targetIndex = reportedIndex.clamp(0, newLength - 1);
+            _controller.selectedMicroTaskIndex.value = targetIndex;
+            if (_pageController.hasClients) {
+              _pageController.jumpToPage(targetIndex);
+            }
+            setState(() {
+              _currentFilePath = _controller.getRecordedAudioPath();
+              _hasRecording = _currentFilePath != null &&
+                  File(_currentFilePath!).existsSync();
+            });
+          }
+        }
+      },
     );
   }
 
@@ -823,7 +1011,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     final currentSeconds = _recordingDuration.inSeconds;
 
     // Determine warning state
-    Color durationColor = AppColors.darkGray;
+    Color durationColor = AppColors.textPrimary;
     String? warningText;
 
     if (task.type == TaskType.Text_to_Speech) {
@@ -850,7 +1038,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
       width: getScreenWidth(context) - 30,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFFEBEDF1),
+        color: AppColors.inputFill,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -909,14 +1097,14 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
           width: getScreenWidth(context) - 30,
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: const Color(0xFFEBEDF1),
+            color: AppColors.inputFill,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
             children: [
               Text(
                 'Current: $currentMinutes:$currentSeconds / Total: $totalMinutes:$totalSeconds',
-                style: const TextStyle(fontSize: 14, color: AppColors.darkGray),
+                style: TextStyle(fontSize: 14, color: AppColors.textPrimary),
               ),
               const SizedBox(height: 8),
               LinearProgressIndicator(
@@ -939,9 +1127,11 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        if (_hasRecording) _buildRestartButton(useGlobalKey: useGlobalKeys),
+        if (_hasRecording || _isPaused)
+          _buildRestartButton(useGlobalKey: useGlobalKeys),
         _buildMainRecordingButton(useGlobalKey: useGlobalKeys),
-        if (_hasRecording) _buildSubmitButton(useGlobalKey: useGlobalKeys),
+        if (_hasRecording || _isPaused)
+          _buildSubmitButton(useGlobalKey: useGlobalKeys),
       ],
     );
   }
@@ -949,7 +1139,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
   Widget _buildRestartButton({bool useGlobalKey = true}) {
     return _buildRecordingButton(
       key: useGlobalKey ? widget.restartButtonKey : null,
-      icon: const Icon(Icons.restart_alt, color: AppColors.darkGray),
+      icon: Icon(Icons.restart_alt, color: AppColors.textPrimary),
       onPressed: _handleRestart,
     );
   }
@@ -957,7 +1147,11 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
   Widget _buildMainRecordingButton({bool useGlobalKey = true}) {
     return GestureDetector(
       key: useGlobalKey ? widget.micButtonKey : null,
-      onTap: _hasRecording ? _togglePlayback : _toggleRecording,
+      onTap: _handleMainButtonTap,
+      // Default long-press threshold (~500ms) -- long enough that a normal
+      // tap-to-pause/resume never misfires into a preview, short enough that
+      // it doesn't feel like a stuck button.
+      onLongPress: _isPaused ? _previewPausedRecording : null,
       child: SizedBox(
         width: 120,
         height: 120,
@@ -993,6 +1187,8 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
   }
 
   IconData _getWaveBlobIcon() {
+    if (_isPaused) return Icons.mic; // tap to resume, hold to preview
+    if (_isRecording) return Icons.pause; // tap to pause
     if (_hasRecording && _isPlaying) return Icons.pause;
     if (_hasRecording && !_isPlaying) return Icons.play_arrow;
     return Icons.stop;
@@ -1029,7 +1225,7 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
                   ),
                 )
               : const Icon(Icons.check, color: AppColors.primary),
-          onPressed: _submitRecording,
+          onPressed: _handleSubmitTap,
         ));
   }
 
@@ -1038,9 +1234,11 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
-          _isRecording
-              ? 'home.tasks.recording'.tr
-              : 'home.tasks.tap_to_record'.tr,
+          _isPaused
+              ? 'home.tasks.recording_paused'.tr
+              : _isRecording
+                  ? 'home.tasks.recording'.tr
+                  : 'home.tasks.tap_to_record'.tr,
           style: TextStyle(
             color: (_isRecording && !_isPaused) || _isPlaying
                 ? AppColors.primary
@@ -1080,8 +1278,8 @@ class _TextToSpeechWidgetState extends State<TextToSpeechWidget> {
           width: 50,
           height: 50,
           padding: const EdgeInsets.all(5.0),
-          decoration: const BoxDecoration(
-            color: Color(0xFFE3EbF3),
+          decoration: BoxDecoration(
+            color: AppColors.inputFill,
             shape: BoxShape.circle,
           ),
           child: Center(child: icon),

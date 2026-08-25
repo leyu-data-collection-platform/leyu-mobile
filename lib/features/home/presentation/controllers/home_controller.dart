@@ -214,6 +214,32 @@ class HomeController extends GetxController {
     }
   }
 
+  RxBool isReportingMicroTask = false.obs;
+
+  /// Reports the current prompt as unusable and refreshes the batch so a
+  /// replacement (if one was available) is shown next.
+  Future<bool> reportCurrentMicroTask(String reason, {String? note}) async {
+    if (!_isTaskAndMicroTaskSelected()) {
+      showErrorMessage("No prompt is currently selected to report.");
+      return false;
+    }
+    final taskId = selectedTaskDetail.value!.task.id;
+    final microTaskId = _getCurrentMicroTaskId();
+
+    isReportingMicroTask.value = true;
+    try {
+      final success = await _taskUseCase.reportMicroTask(
+          taskId, microTaskId, reason,
+          note: note);
+      if (success) {
+        await fetchTaskDetail(taskId);
+      }
+      return success;
+    } finally {
+      isReportingMicroTask.value = false;
+    }
+  }
+
   Future<bool> _hasShownInstructionsForTask(String taskId) async {
     final shownTasks = CacheManager.getData('shown_instructions_tasks');
     if (shownTasks == null) return false;
